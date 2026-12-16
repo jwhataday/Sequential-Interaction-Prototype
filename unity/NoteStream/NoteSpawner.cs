@@ -163,6 +163,35 @@ public class NoteSpawner : MonoBehaviour
     [Tooltip("Ignore clicks on UI buttons and panels.")]
     public bool ignoreClicksOverUI = true;
 
+    // ------------------------------------------------------------------ Hover
+    [Header("Hover Glow")]
+    [Tooltip("Show a glow behind the note under the mouse (or under the crosshair in Player Forward mode).")]
+    public bool hoverEnabled = true;
+
+    [Tooltip("Color and strength (alpha) of the glow.")]
+    public Color glowColor = new Color(1f, 0.95f, 0.6f, 0.85f);
+
+    [Tooltip("Size of the glow relative to the note (1.6 = 60% larger than the note).")]
+    [Min(0f)] public float glowSize = 1.6f;
+
+    [Tooltip("Seconds for the glow to fade in or out.")]
+    [Min(0f)] public float hoverFadeTime = 0.08f;
+
+    [Tooltip("How much the glow pulses while hovered (0 = steady).")]
+    [Range(0f, 1f)] public float glowPulseAmount = 0.15f;
+
+    [Tooltip("Pulses per second.")]
+    [Min(0f)] public float glowPulseSpeed = 2f;
+
+    [Tooltip("Scale of a hovered note (1 = no change, 1.1 = 10% bigger).")]
+    [Min(0.01f)] public float hoverScaleMultiplier = 1f;
+
+    [Tooltip("Optional. Your own glow image (e.g. a blurred arrow). Empty = a soft round glow.")]
+    public Sprite glowSprite;
+
+    [Tooltip("Optional. Material for the glow, e.g. an additive one. Empty = Sprites/Default.")]
+    public Material glowMaterial;
+
     // ------------------------------------------------------------------ Feedback
     [Header("Click Feedback: Sound")]
     [Tooltip("Sound played when a note is clicked.")]
@@ -208,20 +237,25 @@ public class NoteSpawner : MonoBehaviour
     public UnityEvent onNoteMissed = new UnityEvent();
     [Tooltip("A click that didn't hit any note.")]
     public UnityEvent onEmptyClick = new UnityEvent();
+    public UnityEvent onNoteHoverEnter = new UnityEvent();
+    public UnityEvent onNoteHoverExit = new UnityEvent();
 
     /// <summary>Script-side events that pass the note involved.</summary>
-    public event Action<NoteMover> NoteSpawned, NoteHit, NoteMissed;
+    public event Action<NoteMover> NoteSpawned, NoteHit, NoteMissed, NoteHoverEnter, NoteHoverExit;
 
     // ------------------------------------------------------------------ State
     public bool IsStreaming { get; private set; }
     public int HitCount { get; private set; }
     public int MissCount { get; private set; }
     public int ActiveNoteCount => active.Count;
+    /// <summary>The note under the pointer right now, or null.</summary>
+    public NoteMover HoveredNote => hoveredNote;
 
     readonly List<NoteMover> active = new List<NoteMover>();
     readonly Stack<NoteMover> pool = new Stack<NoteMover>();
     Transform container;
     Camera cachedCamera;
+    NoteMover hoveredNote;
     Quaternion prefabRotation = Quaternion.identity;
     Vector3 prefabScale = Vector3.one;
     float spawnTimer;
@@ -259,6 +293,7 @@ public class NoteSpawner : MonoBehaviour
 
     void Update()
     {
+        UpdateHover();
         HandleInput();
 
         if (!IsStreaming)
@@ -345,19 +380,47 @@ public class NoteSpawner : MonoBehaviour
     }
 
     /// <summary>Hit the first note along a ray. Use this for VR controllers or custom input.</summary>
-    public bool TryHitWithRay(Ray ray)
+    public bool TryHitWithRay(Ray ray) => HitNote(FindNoteAlongRay(ray));
+
+    /// <summary>The first clickable note of this spawner along a ray, or null.</summary>
+    public NoteMover FindNoteAlongRay(Ray ray)
     {
         const QueryTriggerInteraction triggers = QueryTriggerInteraction.Collide;
 
-        if (Physics.Raycast(ray, out RaycastHit hit, maxClickDistance, clickLayers, triggers) && TryHitCollider(hit.collider))
-            return true;
+        if (Physics.Raycast(ray, out RaycastHit hit, maxClickDistance, clickLayers, triggers))
+        {
+            NoteMover note = AsClickableNote(hit.collider);
+            if (note != null)
+                return note;
+        }
 
-        if (clickRadius > 0f &&
-            Physics.SphereCast(ray, clickRadius, out hit, maxClickDistance, clickLayers, triggers) &&
-            TryHitCollider(hit.collider))
-            return true;
+        if (clickRadius > 0f && Physics.SphereCast(ray, clickRadius, out hit, maxClickDistance, clickLayers, triggers))
+            return AsClickableNote(hit.collider);
 
-        return false;
+        return null;
+    }
+
+    /// <summary>Show the hover glow on a note (null clears it). Use this for VR controllers or custom input.</summary>
+    public void SetHoveredNote(NoteMover note)
+    {
+        if (note == hoveredNote)
+            return;
+
+        NoteMover previous = hoveredNote;
+        hoveredNote = note;
+
+        if (previous != null)
+        {
+            previous.SetHovered(false);
+            onNoteHoverExit.Invoke();
+            NoteHoverExit?.Invoke(previous);
+        }
+        if (note != null)
+        {
+            note.SetHovered(true);
+            onNoteHoverEnter.Invoke();
+            NoteHoverEnter?.Invoke(note);
+        }
     }
 
     /// <summary>Trigger the click feedback on a specific note.</summary>
@@ -393,6 +456,8 @@ public class NoteSpawner : MonoBehaviour
 
     internal void Release(NoteMover note)
     {
+        if (note == hoveredNote)
+            SetHoveredNote(null);
         active.Remove(note);
         if (note == null)
             return;
@@ -421,10 +486,16 @@ public class NoteSpawner : MonoBehaviour
         }
     }
 
-    internal Quaternion GetFacePlayerRotation(Vector3 position, Quaternion fallback)
+    /// <summary>The camera if there is one, otherwise the player.</summary>
+    internal Transform GetViewer()
     {
         Camera cam = GetClickCamera();
-        Transform viewer = cam != null ? cam.transform : player;
+        return cam != null ? cam.transform : player;
+    }
+
+    internal Quaternion GetFacePlayerRotation(Vector3 position, Quaternion fallback)
+    {
+        Transform viewer = GetViewer();
         if (viewer == null)
             return fallback;
 
@@ -529,37 +600,73 @@ public class NoteSpawner : MonoBehaviour
         return cachedCamera;
     }
 
-    bool TryHitCollider(Collider col)
+    NoteMover AsClickableNote(Collider col)
     {
         NoteMover note = col.GetComponentInParent<NoteMover>();
-        return note != null && HitNote(note);
+        return note != null && note.Owner == this && !note.IsHit ? note : null;
+    }
+
+    static bool IsPointerOverUI() => EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+
+    /// <summary>The click/hover ray: through the screen point, or straight ahead in Player Forward mode.</summary>
+    bool TryBuildRay(Vector2 screenPos, out Ray ray)
+    {
+        Camera cam = GetClickCamera();
+        if (clickMode == ClickMode.PlayerForward)
+        {
+            Transform source = cam != null ? cam.transform : player;
+            ray = source != null ? new Ray(source.position, source.forward) : default;
+            return source != null;
+        }
+        ray = cam != null ? cam.ScreenPointToRay(screenPos) : default;
+        return cam != null;
+    }
+
+    void UpdateHover()
+    {
+        NoteMover found = null;
+        if (hoverEnabled && clickingEnabled)
+        {
+            // In Player Forward mode the ray ignores the pointer, so no mouse is needed.
+            bool hasPointer = TryGetPointerPosition(out Vector2 screenPos) || clickMode == ClickMode.PlayerForward;
+            if (hasPointer && !(ignoreClicksOverUI && IsPointerOverUI()) && TryBuildRay(screenPos, out Ray ray))
+                found = FindNoteAlongRay(ray);
+        }
+        SetHoveredNote(found);
     }
 
     void HandleInput()
     {
         if (!clickingEnabled || !PointerPressedThisFrame(out Vector2 screenPos))
             return;
-        if (ignoreClicksOverUI && EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+        if (ignoreClicksOverUI && IsPointerOverUI())
             return;
-
-        Camera cam = GetClickCamera();
-        Ray ray;
-        if (clickMode == ClickMode.PlayerForward)
-        {
-            Transform source = cam != null ? cam.transform : player;
-            if (source == null)
-                return;
-            ray = new Ray(source.position, source.forward);
-        }
-        else
-        {
-            if (cam == null)
-                return;
-            ray = cam.ScreenPointToRay(screenPos);
-        }
+        if (!TryBuildRay(screenPos, out Ray ray))
+            return;
 
         if (!TryHitWithRay(ray))
             onEmptyClick.Invoke();
+    }
+
+    /// <summary>Where the mouse is now. Touch screens have no hover, so this is mouse only.</summary>
+    static bool TryGetPointerPosition(out Vector2 position)
+    {
+#if ENABLE_INPUT_SYSTEM
+        Mouse mouse = Mouse.current;
+        if (mouse != null)
+        {
+            position = mouse.position.ReadValue();
+            return true;
+        }
+#else
+        if (Input.mousePresent)
+        {
+            position = Input.mousePosition;
+            return true;
+        }
+#endif
+        position = default;
+        return false;
     }
 
     static bool PointerPressedThisFrame(out Vector2 position)

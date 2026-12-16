@@ -70,6 +70,15 @@ If clicks don't register, check that the scene has a camera tagged **MainCamera*
 - **Click Radius**: how forgiving a click is. **Max Click Distance**, **Click Layers**,
   **Auto Add Collider**, **Ignore Clicks Over UI**.
 
+**Hover Glow** (the note under the mouse, or under the crosshair in *Player Forward* mode)
+- **Hover Enabled**, **Glow Color** (alpha = strength), **Glow Size** (1.6 = 60% larger than the note).
+- **Hover Fade Time**, **Glow Pulse Amount** and **Glow Pulse Speed** (a gentle "ready" pulse; 0 = steady).
+- **Hover Scale Multiplier** (1 = off; try 1.1 for a slight grow on hover).
+- **Glow Sprite**: optional custom image, for example a blurred copy of your arrow, so the glow
+  follows the arrow's shape instead of being round.
+- **Glow Material**: optional, for example an additive material for a brighter glow. If the glow
+  looks dark or doesn't appear (possible with the URP 2D Renderer), set this to an unlit sprite material.
+
 **Click Feedback**
 - Sound: **Success Sound**, **Sound Volume**, **Pitch Variation**, **Spatial Blend** (2D to 3D),
   **Output Mixer Group**.
@@ -77,7 +86,7 @@ If clicks don't register, check that the scene has a camera tagged **MainCamera*
   (the easing), **Fade Out**, **Stop Moving On Hit**, **Hit Effect Prefab** (for example a
   particle burst) and **Hit Effect Lifetime**.
 
-**Events:** On Note Spawned, On Note Hit, On Note Missed, On Empty Click. Hook up other objects in the
+**Events:** On Note Spawned, On Note Hit, On Note Missed, On Empty Click, On Note Hover Enter, On Note Hover Exit. Hook up other objects in the
 Inspector, for example to update a score text or play a miss sound.
 
 ## Using it from other scripts
@@ -90,6 +99,7 @@ spawner.StopStream();
 spawner.ClearAllNotes();
 spawner.SpawnNote();           // one note right now
 spawner.TryHitWithRay(ray);    // e.g. from a VR controller
+spawner.SetHoveredNote(spawner.FindNoteAlongRay(ray)); // hover glow from custom input
 int score = spawner.HitCount;  // also MissCount, ActiveNoteCount, ResetScore()
 spawner.NoteHit += note => Debug.Log("Hit " + note.name);
 ```
