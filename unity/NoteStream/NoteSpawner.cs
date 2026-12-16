@@ -351,7 +351,7 @@ public class NoteSpawner : MonoBehaviour
     Quaternion prefabRotation = Quaternion.identity;
     Vector3 prefabScale = Vector3.one;
     float spawnTimer;
-    bool warnedMissingPrefab;
+    bool warnedMissingPrefab, loggedFirstSpawn;
     int paletteIndex, lastPaletteIndex = -1;
 
     Transform Origin => origin != null ? origin : transform;
@@ -376,6 +376,33 @@ public class NoteSpawner : MonoBehaviour
     {
         if (playOnStart)
             StartStream(startDelay);
+        else
+            Debug.Log($"{name}: Play On Start is off, so no notes will appear until StartStream() is called.", this);
+
+        if (directionMode == DirectionMode.TowardPlayer)
+            WarnIfPathBlocked();
+    }
+
+    /// <summary>Tells you in the Console if a wall or object sits between the origin and the player.</summary>
+    void WarnIfPathBlocked()
+    {
+        Transform target = player != null ? player : GetViewer();
+        if (target == null)
+            return;
+
+        Vector3 from = Origin.position;
+        Vector3 to = target.position + playerAimOffset;
+        foreach (RaycastHit hit in Physics.RaycastAll(from, to - from, Vector3.Distance(from, to), ~0, QueryTriggerInteraction.Ignore))
+        {
+            Transform t = hit.transform;
+            bool partOfPlayer = (player != null && t.IsChildOf(player)) || hit.distance > Vector3.Distance(from, to) - 0.5f;
+            if (!partOfPlayer && t.GetComponentInParent<NoteMover>() == null)
+            {
+                Debug.LogWarning($"{name}: '{t.name}' is between the note origin and the player, so the notes will be hidden behind it. " +
+                                 "Move the Note Origin (or that object) so the notes have a clear path.", t);
+                return;
+            }
+        }
     }
 
     void OnDestroy()
@@ -460,6 +487,12 @@ public class NoteSpawner : MonoBehaviour
         bool tinted = TryGetNextNoteColor(out Color color);
         note.Launch(this, position, dir * noteSpeed, prefabScale * scale, tinted, color);
         active.Add(note);
+
+        if (!loggedFirstSpawn)
+        {
+            loggedFirstSpawn = true;
+            Debug.Log($"{name}: first note spawned at {position}, flying at {noteSpeed:0.#} units/s toward {(position + dir).ToString()}.", note);
+        }
 
         onNoteSpawned.Invoke();
         NoteSpawned?.Invoke(note);
@@ -621,7 +654,8 @@ public class NoteSpawner : MonoBehaviour
                 d = Origin.forward;
                 break;
             case DirectionMode.TowardPlayer:
-                d = player != null ? (player.position + playerAimOffset) - from : Origin.forward;
+                Transform target = player != null ? player : GetViewer(); // no Player set: aim at the camera
+                d = target != null ? (target.position + playerAimOffset) - from : Origin.forward;
                 break;
             default:
                 d = directionRelativeToOrigin ? Origin.TransformDirection(direction) : direction;

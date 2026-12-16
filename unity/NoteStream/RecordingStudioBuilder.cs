@@ -120,11 +120,6 @@ public static class RecordingStudioBuilder
                 Box(booth, "Wood Slat", new Vector3(side * (WindowHalfWidth + 0.12f + i * 0.13f), 1.3f, BoothFront - 0.03f), new Vector3(0.07f, 2.1f, 0.04f), wood);
         }
 
-        // "RECORDING" light above the window
-        Box(booth, "Recording Sign", new Vector3(0f, 2.33f, BoothFront - 0.04f), new Vector3(0.82f, 0.16f, 0.08f), Mat("Sign Backing", new Color(0.04f, 0.04f, 0.05f), 0.6f));
-        PixelText(booth, "Recording Sign Letters", "RECORDING", new Vector3(0f, 2.33f, BoothFront - 0.085f), 0.013f, 0.012f,
-            Mat("Sign Red", new Color(0.6f, 0.05f, 0.05f), 0.5f, 0f, new Color(2.4f, 0.12f, 0.1f)));
-
         // Purple LED strips along the top of the walls
         Material ledPurple = Mat("LED Purple", new Color(0.35f, 0.12f, 0.6f), 0.5f, 0f, new Color(0.9f, 0.3f, 2.0f));
         Box(booth, "LED Strip Left", new Vector3(-W + 0.1f, BoothHeight - 0.03f, midZ), new Vector3(0.03f, 0.03f, depth), ledPurple);
@@ -401,7 +396,7 @@ public static class RecordingStudioBuilder
 
     static void BuildBackWall(Transform room, Material[] oak, Material walnut)
     {
-        // Wooden "skyline" diffusers on both sides of the neon sign
+        // Wooden "skyline" diffusers on both sides of the back wall
         Material[] woods = { oak[0], oak[1], oak[2], walnut };
         const float cell = 0.16f;
         for (int side = -1; side <= 1; side += 2)
@@ -419,9 +414,7 @@ public static class RecordingStudioBuilder
             }
         }
 
-        // Neon sign and an amber light cove along the top of the wall
-        PixelText(room, "Neon Sign", "STUDIO", new Vector3(0f, 2.2f, RoomBack - 0.03f), 0.045f, 0.03f,
-            Mat("Neon Pink", new Color(0.7f, 0.15f, 0.45f), 0.5f, 0f, new Color(2.5f, 0.35f, 1.6f)));
+        // Amber light cove along the top of the wall
         Box(room, "LED Cove", new Vector3(0f, RoomHeight - 0.05f, RoomBack - 0.05f), new Vector3(2f * RoomHalfWidth, 0.03f, 0.03f),
             Mat("LED Amber", new Color(0.6f, 0.35f, 0.1f), 0.5f, 0f, new Color(2.0f, 0.9f, 0.3f)));
     }
@@ -485,13 +478,12 @@ public static class RecordingStudioBuilder
         PointLight(lights, "Booth Key Light", new Vector3(0f, 2.4f, -0.1f), warm, 1.5f, 4.5f, true);
         PointLight(lights, "Booth Purple Left", new Vector3(-1.3f, 2.35f, -1.2f), new Color(0.6f, 0.25f, 1f), 1.0f, 3.2f);
         PointLight(lights, "Booth Blue Right", new Vector3(1.3f, 2.35f, -1.2f), new Color(0.3f, 0.45f, 1f), 0.8f, 3.2f);
-        PointLight(lights, "Recording Sign Glow", new Vector3(0f, 2.3f, 1.15f), new Color(1f, 0.1f, 0.08f), 0.6f, 1.6f);
 
         // Control room
         for (int i = -1; i <= 1; i++)
             PointLight(lights, "Pendant Light", new Vector3(i * 1.4f, 2.3f, 4.8f), warm, 1.6f, 5f, i == 0);
         PointLight(lights, "Desk Glow", new Vector3(0f, 0.15f, 3.0f), new Color(0.2f, 0.45f, 1f), 1.2f, 2.5f);
-        PointLight(lights, "Neon Glow", new Vector3(0f, 2.2f, 7.9f), new Color(1f, 0.3f, 0.7f), 1.5f, 4f);
+        PointLight(lights, "Back Wall Pink Glow", new Vector3(0f, 2.2f, 7.9f), new Color(1f, 0.3f, 0.7f), 1.5f, 4f);
         PointLight(lights, "Cove Left", new Vector3(-3f, 3.0f, 7.9f), new Color(1f, 0.6f, 0.25f), 0.8f, 4f);
         PointLight(lights, "Cove Right", new Vector3(3f, 3.0f, 7.9f), new Color(1f, 0.6f, 0.25f), 0.8f, 4f);
     }
@@ -521,60 +513,40 @@ public static class RecordingStudioBuilder
             return;
 
         NoteSpawner s = spawners[0];
-        Transform origin = s.origin != null ? s.origin : s.transform;
-        Undo.RecordObject(origin, "Move note origin");
-        origin.position = root.TransformPoint(new Vector3(0f, 1.75f, 6.2f));
-
         Undo.RecordObject(s, "Aim notes at the singer");
-        s.directionMode = NoteSpawner.DirectionMode.TowardPlayer;
-        if (s.player != null)
-            s.playerAimOffset = cam.transform.position - s.player.position; // aim at the singer's head
-        s.spreadAngle = Mathf.Min(s.spreadAngle, 12f);   // keep the stream inside the window
-        s.spawnRadius = Mathf.Min(s.spawnRadius, 0.4f);
-        EditorUtility.SetDirty(s);
-        Debug.Log("Recording Studio: moved the note origin into the control room and aimed the notes at the singer.", s);
-    }
 
-    // ================================================================== Pixel letters (lit, so they glow like neon/LEDs)
-    static readonly Dictionary<char, string[]> Glyphs = new Dictionary<char, string[]>
-    {
-        { 'R', new[] { "1111.", "1...1", "1...1", "1111.", "1.1..", "1..1.", "1...1" } },
-        { 'E', new[] { "11111", "1....", "1....", "1111.", "1....", "1....", "11111" } },
-        { 'C', new[] { ".1111", "1....", "1....", "1....", "1....", "1....", ".1111" } },
-        { 'O', new[] { ".111.", "1...1", "1...1", "1...1", "1...1", "1...1", ".111." } },
-        { 'D', new[] { "1111.", "1...1", "1...1", "1...1", "1...1", "1...1", "1111." } },
-        { 'I', new[] { "11111", "..1..", "..1..", "..1..", "..1..", "..1..", "11111" } },
-        { 'N', new[] { "1...1", "11..1", "1.1.1", "1.1.1", "1..11", "1...1", "1...1" } },
-        { 'G', new[] { ".1111", "1....", "1....", "1.111", "1...1", "1...1", ".1111" } },
-        { 'S', new[] { ".1111", "1....", "1....", ".111.", "....1", "....1", "1111." } },
-        { 'T', new[] { "11111", "..1..", "..1..", "..1..", "..1..", "..1..", "..1.." } },
-        { 'U', new[] { "1...1", "1...1", "1...1", "1...1", "1...1", "1...1", ".111." } },
-    };
+        // No player assigned: the notes would have nothing to fly toward, so use the camera.
+        if (s.player == null)
+            s.player = cam.transform;
 
-    static void PixelText(Transform parent, string name, string text, Vector3 center, float pixel, float depth, Material mat)
-    {
-        Transform g = Group(parent, name, center, Quaternion.identity);
-        float left = -(text.Length * 6 - 1) * pixel * 0.5f;
-        float top = 7 * pixel * 0.5f;
-        for (int c = 0; c < text.Length; c++)
+        // The origin must be a free-standing point. If it is missing, or is the camera, the player or
+        // something they carry, moving it would move them too, so make a dedicated origin instead.
+        Transform origin = s.origin;
+        if (origin == null || origin == s.transform || cam.transform.IsChildOf(origin) || s.player.IsChildOf(origin) || origin.IsChildOf(cam.transform) || origin.IsChildOf(s.player))
         {
-            if (!Glyphs.TryGetValue(char.ToUpperInvariant(text[c]), out string[] rows))
-                continue;
-            for (int r = 0; r < 7; r++)
-            {
-                string row = rows[r];
-                int x = 0;
-                while (x < 5)
-                {
-                    if (row[x] != '1') { x++; continue; }
-                    int start = x;
-                    while (x < 5 && row[x] == '1') x++;
-                    int run = x - start;
-                    Vector3 pos = new Vector3(left + (c * 6 + start + run * 0.5f) * pixel, top - (r + 0.5f) * pixel, 0f);
-                    Box(g, "Pixel", pos, new Vector3(run * pixel - pixel * 0.15f, pixel * 0.85f, depth), mat);
-                }
-            }
+            origin = new GameObject("Note Origin").transform;
+            Undo.RegisterCreatedObjectUndo(origin.gameObject, "Create note origin");
+            s.origin = origin;
         }
+        else
+        {
+            Undo.RecordObject(origin, "Move note origin");
+        }
+
+        // In the control room, above the console, in line with the window and the singer's head.
+        origin.position = root.TransformPoint(new Vector3(0f, 1.8f, 4.3f));
+        origin.rotation = root.rotation * Quaternion.Euler(0f, 180f, 0f); // faces the booth
+
+        s.directionMode = NoteSpawner.DirectionMode.TowardPlayer;
+        s.playerAimOffset = cam.transform.position - s.player.position; // aim at the singer's head
+        s.spreadAngle = Mathf.Min(s.spreadAngle, 10f);   // keep the stream inside the window
+        s.spawnRadius = Mathf.Min(s.spawnRadius, 0.35f);
+        s.maxTravelDistance = 0f;
+        if (s.noteLifetime > 0f && s.noteLifetime < 8f)
+            s.noteLifetime = 8f;
+        s.playOnStart = true;
+        EditorUtility.SetDirty(s);
+        Debug.Log($"Recording Studio: notes now start at '{origin.name}' in the control room and fly through the window to the camera.", s);
     }
 
     // ================================================================== Helpers
