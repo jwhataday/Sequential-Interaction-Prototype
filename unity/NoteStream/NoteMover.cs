@@ -42,6 +42,10 @@ public class NoteMover : MonoBehaviour
     bool glowBehindVolume; // 3D models need the glow pushed back behind them
     float hoverAmount;     // 0 = not hovered, 1 = fully hovered (fades between)
 
+    // Wrong-click shake: a side-to-side offset added on top of the note's movement.
+    Vector3 shakeOffset;
+    float shakeTimer, shakeDuration, shakeAmount;
+
     static Sprite defaultGlowSprite;
     static Material defaultGlowMaterial;
     static bool triedDefaultGlowMaterial;
@@ -52,6 +56,8 @@ public class NoteMover : MonoBehaviour
         CacheComponents();
         IsHovered = false;
         hoverAmount = 0f;
+        shakeOffset = Vector3.zero;
+        shakeTimer = 0f;
         glowRenderer.sprite = owner.glowSprite != null ? owner.glowSprite : DefaultGlowSprite;
         Material glowMat = owner.glowMaterial != null ? owner.glowMaterial : DefaultGlowMaterial;
         if (glowMat != null)
@@ -81,6 +87,16 @@ public class NoteMover : MonoBehaviour
     /// <summary>Turns the hover glow on or off (it fades over the spawner's Hover Fade Time).</summary>
     internal void SetHovered(bool hovered) => IsHovered = hovered;
 
+    /// <summary>Shakes the note side to side (used for an out-of-order click).</summary>
+    internal void Shake(float duration, float amount)
+    {
+        if (duration <= 0f || amount <= 0f || IsHit)
+            return;
+        shakeDuration = duration;
+        shakeAmount = amount;
+        shakeTimer = duration;
+    }
+
     /// <summary>Starts the click animation. Returns false if the note was already hit.</summary>
     internal bool BeginHit()
     {
@@ -103,6 +119,11 @@ public class NoteMover : MonoBehaviour
         }
 
         float dt = Time.deltaTime;
+
+        // Take off last frame's shake so it never adds up.
+        transform.position -= shakeOffset;
+        shakeOffset = Vector3.zero;
+
         if (IsHit)
         {
             UpdateHit(dt);
@@ -121,6 +142,7 @@ public class NoteMover : MonoBehaviour
             ? fullScale * Mathf.SmoothStep(0f, 1f, age / scaleIn)
             : fullScale) * hoverScale;
         UpdateGlow(1f);
+        ApplyShake(dt);
 
         if (IsMissed())
             Owner.NotifyMissed(this);
@@ -294,6 +316,20 @@ public class NoteMover : MonoBehaviour
         {
             glowTransform.position = center;
         }
+    }
+
+    void ApplyShake(float dt)
+    {
+        if (shakeTimer <= 0f)
+            return;
+        shakeTimer -= dt;
+
+        float decay = Mathf.Clamp01(shakeTimer / shakeDuration);
+        float noteSize = 2f * glowLocalRadius * MaxAbsScale(transform.lossyScale);
+        Transform viewer = Owner.GetViewer();
+        Vector3 side = viewer != null ? viewer.right : transform.right;
+        shakeOffset = side * (Mathf.Sin(shakeTimer * 60f) * shakeAmount * noteSize * decay);
+        transform.position += shakeOffset;
     }
 
     static float MaxAbsScale(Vector3 s) => Mathf.Max(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z), 0.0001f);

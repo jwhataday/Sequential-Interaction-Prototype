@@ -70,6 +70,14 @@ If clicks don't register, check that the scene has a camera tagged **MainCamera*
 - **Click Radius**: how forgiving a click is. **Max Click Distance**, **Click Layers**,
   **Auto Add Collider**, **Ignore Clicks Over UI**.
 
+**Click Order**
+- **Require Order**: notes only count when clicked in the order they come at you. Clicking a later
+  note doesn't hit it: it shakes, and the optional **Wrong Note Sound** plays.
+- **Note Order**: *Spawn Order* (oldest note first) or *Nearest To Player* (use this if Speed
+  Variation lets notes overtake each other).
+- **Hover Only Next Note**: only the note that is next in order glows.
+- **Wrong Note Volume**, **Wrong Shake Duration**, **Wrong Shake Amount**.
+
 **Hover Glow** (the note under the mouse, or under the crosshair in *Player Forward* mode)
 - **Hover Enabled**, **Glow Color** (alpha = strength), **Glow Size** (1.6 = 60% larger than the note).
 - **Hover Fade Time**, **Glow Pulse Amount** and **Glow Pulse Speed** (a gentle "ready" pulse; 0 = steady).
@@ -86,8 +94,14 @@ If clicks don't register, check that the scene has a camera tagged **MainCamera*
   (the easing), **Fade Out**, **Stop Moving On Hit**, **Hit Effect Prefab** (for example a
   particle burst) and **Hit Effect Lifetime**.
 
-**Events:** On Note Spawned, On Note Hit, On Note Missed, On Empty Click, On Note Hover Enter, On Note Hover Exit. Hook up other objects in the
+**Events:** On Note Spawned, On Note Hit, On Note Missed, On Empty Click, On Note Hover Enter, On Note Hover Exit, On Wrong Note. Hook up other objects in the
 Inspector, for example to update a score text or play a miss sound.
+
+## Sounds included
+
+`Audio/WonderfulChristmastime_FirstChord_Bmaj7.wav`: the song's opening chord (B major 7: B, D#,
+F#, A#), synthesized as a short synth chord. Drag it onto **Success Sound** and set **Pitch
+Variation** to 0 so the chord stays in tune.
 
 ## Using it from other scripts
 

@@ -38,6 +38,14 @@ public class NoteSpawner : MonoBehaviour
         FacePlayer
     }
 
+    public enum NoteOrder
+    {
+        [Tooltip("The note that was spawned first must be clicked first.")]
+        SpawnOrder,
+        [Tooltip("The note closest to the player must be clicked first (use if notes overtake each other).")]
+        NearestToPlayer
+    }
+
     public enum ClickMode
     {
         [Tooltip("Click where the mouse (or finger) is on screen.")]
@@ -163,6 +171,27 @@ public class NoteSpawner : MonoBehaviour
     [Tooltip("Ignore clicks on UI buttons and panels.")]
     public bool ignoreClicksOverUI = true;
 
+    // ------------------------------------------------------------------ Order
+    [Header("Click Order")]
+    [Tooltip("Notes only count when clicked in the order they come at you. Clicking a later note is a wrong click.")]
+    public bool requireOrder = true;
+
+    public NoteOrder noteOrder = NoteOrder.SpawnOrder;
+
+    [Tooltip("Only the note that is next in order glows when hovered.")]
+    public bool hoverOnlyNextNote = true;
+
+    [Tooltip("Optional sound for a click on a note that is out of order.")]
+    public AudioClip wrongNoteSound;
+
+    [Range(0f, 1f)] public float wrongNoteVolume = 0.6f;
+
+    [Tooltip("Seconds a wrong note shakes (0 = no shake).")]
+    [Min(0f)] public float wrongShakeDuration = 0.25f;
+
+    [Tooltip("How far a wrong note shakes, relative to its size.")]
+    [Min(0f)] public float wrongShakeAmount = 0.12f;
+
     // ------------------------------------------------------------------ Hover
     [Header("Hover Glow")]
     [Tooltip("Show a glow behind the note under the mouse (or under the crosshair in Player Forward mode).")]
@@ -239,6 +268,9 @@ public class NoteSpawner : MonoBehaviour
     public UnityEvent onEmptyClick = new UnityEvent();
     public UnityEvent onNoteHoverEnter = new UnityEvent();
     public UnityEvent onNoteHoverExit = new UnityEvent();
+    [Tooltip("A click on a note that wasn't next in order.")]
+    public UnityEvent onWrongNote = new UnityEvent();
+    public event Action<NoteMover> WrongNote;
 
     /// <summary>Script-side events that pass the note involved.</summary>
     public event Action<NoteMover> NoteSpawned, NoteHit, NoteMissed, NoteHoverEnter, NoteHoverExit;
@@ -250,6 +282,32 @@ public class NoteSpawner : MonoBehaviour
     public int ActiveNoteCount => active.Count;
     /// <summary>The note under the pointer right now, or null.</summary>
     public NoteMover HoveredNote => hoveredNote;
+    public int WrongClickCount { get; private set; }
+
+    /// <summary>The note that must be clicked next (oldest, or nearest to the player), or null.</summary>
+    public NoteMover NextNote
+    {
+        get
+        {
+            NoteMover best = null;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < active.Count; i++)
+            {
+                NoteMover n = active[i];
+                if (n == null || n.IsHit)
+                    continue;
+                if (noteOrder == NoteOrder.SpawnOrder || player == null)
+                    return n; // active is kept in spawn order
+                float d = (n.transform.position - player.position).sqrMagnitude;
+                if (d < bestDistance)
+                {
+                    bestDistance = d;
+                    best = n;
+                }
+            }
+            return best;
+        }
+    }
 
     readonly List<NoteMover> active = new List<NoteMover>();
     readonly Stack<NoteMover> pool = new Stack<NoteMover>();
@@ -423,15 +481,28 @@ public class NoteSpawner : MonoBehaviour
         }
     }
 
-    /// <summary>Trigger the click feedback on a specific note.</summary>
+    /// <summary>Click a specific note. Returns false if it isn't clickable or (with Require Order) isn't next.</summary>
     public bool HitNote(NoteMover note)
     {
-        if (note == null || note.Owner != this || !note.BeginHit())
+        if (note == null || note.Owner != this || note.IsHit)
+            return false;
+
+        if (requireOrder && note != NextNote)
+        {
+            WrongClickCount++;
+            PlayClip(wrongNoteSound, note.transform.position, wrongNoteVolume, 0f);
+            note.Shake(wrongShakeDuration, wrongShakeAmount);
+            onWrongNote.Invoke();
+            WrongNote?.Invoke(note);
+            return false;
+        }
+
+        if (!note.BeginHit())
             return false;
 
         HitCount++;
         Vector3 at = note.transform.position;
-        PlaySuccessSound(at);
+        PlayClip(successSound, at, soundVolume, pitchVariation);
 
         if (hitEffectPrefab != null)
         {
@@ -631,6 +702,8 @@ public class NoteSpawner : MonoBehaviour
             bool hasPointer = TryGetPointerPosition(out Vector2 screenPos) || clickMode == ClickMode.PlayerForward;
             if (hasPointer && !(ignoreClicksOverUI && IsPointerOverUI()) && TryBuildRay(screenPos, out Ray ray))
                 found = FindNoteAlongRay(ray);
+            if (found != null && requireOrder && hoverOnlyNextNote && found != NextNote)
+                found = null;
         }
         SetHoveredNote(found);
     }
@@ -644,8 +717,11 @@ public class NoteSpawner : MonoBehaviour
         if (!TryBuildRay(screenPos, out Ray ray))
             return;
 
-        if (!TryHitWithRay(ray))
+        NoteMover note = FindNoteAlongRay(ray);
+        if (note == null)
             onEmptyClick.Invoke();
+        else
+            HitNote(note); // plays the success or the wrong-note feedback
     }
 
     /// <summary>Where the mouse is now. Touch screens have no hover, so this is mouse only.</summary>
@@ -696,22 +772,22 @@ public class NoteSpawner : MonoBehaviour
         return false;
     }
 
-    void PlaySuccessSound(Vector3 at)
+    void PlayClip(AudioClip clip, Vector3 at, float volume, float randomPitch)
     {
-        if (successSound == null)
+        if (clip == null)
             return;
 
-        GameObject go = new GameObject("Note Hit Sound");
+        GameObject go = new GameObject("Note Sound");
         go.transform.position = at;
         AudioSource source = go.AddComponent<AudioSource>();
         source.playOnAwake = false;
-        source.clip = successSound;
-        source.volume = soundVolume;
-        source.pitch = 1f + Random.Range(-pitchVariation, pitchVariation);
+        source.clip = clip;
+        source.volume = volume;
+        source.pitch = 1f + Random.Range(-randomPitch, randomPitch);
         source.spatialBlend = spatialBlend;
         source.outputAudioMixerGroup = outputMixerGroup;
         source.Play();
-        Destroy(go, successSound.length / Mathf.Max(0.01f, source.pitch) + 0.1f);
+        Destroy(go, clip.length / Mathf.Max(0.01f, source.pitch) + 0.1f);
     }
 
     void OnDrawGizmosSelected()
