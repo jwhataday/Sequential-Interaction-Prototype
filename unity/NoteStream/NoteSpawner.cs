@@ -78,6 +78,10 @@ public class NoteSpawner : MonoBehaviour
     [Tooltip("Optional. Camera used for clicking. If empty: the camera on/under the Player, then Camera.main.")]
     public Camera clickCamera;
 
+    [Tooltip("If the scene has a 'Recording Studio' (Tools > Recording Studio), notes always start in its control " +
+             "room and fly through the booth window to the camera, whatever Origin and Direction say.")]
+    public bool useStudioWindow = true;
+
     // ------------------------------------------------------------------ Stream
     [Header("Stream: Direction")]
     public DirectionMode directionMode = DirectionMode.CustomDirection;
@@ -374,6 +378,9 @@ public class NoteSpawner : MonoBehaviour
 
     void Start()
     {
+        Debug.Log("NoteSpawner (Dec 16 update) is running.", this);
+        UseStudioWindow();
+
         if (playOnStart)
             StartStream(startDelay);
         else
@@ -381,6 +388,62 @@ public class NoteSpawner : MonoBehaviour
 
         if (directionMode == DirectionMode.TowardPlayer)
             WarnIfPathBlocked();
+    }
+
+    /// <summary>
+    /// If the scene has a "Recording Studio" (Tools > Recording Studio), start the notes in its control room
+    /// and fly them through the booth window to the camera, and take down the old text signs.
+    /// Runs every time you press Play, so it doesn't depend on how the spawner was set up.
+    /// </summary>
+    void UseStudioWindow()
+    {
+        if (!useStudioWindow)
+            return;
+        GameObject studio = GameObject.Find("Recording Studio");
+        if (studio == null)
+            return;
+
+        foreach (string sign in new[] { "Recording Sign", "Recording Sign Letters", "Recording Sign Glow", "Neon Sign" })
+        {
+            Transform t = FindChildNamed(studio.transform, sign);
+            if (t != null)
+                Destroy(t.gameObject);
+        }
+
+        Transform viewer = GetViewer();
+        if (viewer == null)
+        {
+            Debug.LogWarning($"{name}: no camera found. Tag your player's camera as MainCamera.", this);
+            return;
+        }
+        if (player == null)
+            player = viewer;
+
+        // The origin must be a free-standing point, never the camera, the player or something they carry.
+        bool originIsSafe = origin != null && origin != transform &&
+                            !viewer.IsChildOf(origin) && !player.IsChildOf(origin) &&
+                            !origin.IsChildOf(viewer) && !origin.IsChildOf(player);
+        if (!originIsSafe)
+            origin = new GameObject("Note Origin (Studio)").transform;
+
+        Transform s = studio.transform;
+        origin.SetPositionAndRotation(s.TransformPoint(new Vector3(0f, 1.8f, 4.3f)), s.rotation * Quaternion.Euler(0f, 180f, 0f));
+        directionMode = DirectionMode.TowardPlayer;
+        playerAimOffset = viewer.position - player.position; // aim at the camera (the singer's eyes)
+        spreadAngle = Mathf.Min(spreadAngle, 10f);           // stay inside the window
+        spawnRadius = Mathf.Min(spawnRadius, 0.35f);
+        maxTravelDistance = 0f;
+        if (noteLifetime > 0f && noteLifetime < 8f)
+            noteLifetime = 8f;
+        Debug.Log($"{name}: notes start in the studio control room and fly through the window to '{viewer.name}'.", this);
+    }
+
+    static Transform FindChildNamed(Transform root, string childName)
+    {
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+            if (t.name == childName)
+                return t;
+        return null;
     }
 
     /// <summary>Tells you in the Console if a wall or object sits between the origin and the player.</summary>

@@ -73,6 +73,33 @@ public static class RecordingStudioBuilder
         Debug.Log("Recording Studio built. Press Play to try it. Cmd/Ctrl+Z undoes it.");
     }
 
+    /// <summary>After Unity loads this script, take down the text signs that older versions built.</summary>
+    [InitializeOnLoadMethod]
+    static void RemoveOldTextSigns()
+    {
+        EditorApplication.delayCall += () =>
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+            GameObject studio = GameObject.Find(RootName);
+            if (studio == null)
+                return;
+
+            List<GameObject> old = new List<GameObject>();
+            foreach (Transform t in studio.GetComponentsInChildren<Transform>(true))
+                if (t.name == "Recording Sign" || t.name == "Recording Sign Letters" || t.name == "Recording Sign Glow" || t.name == "Neon Sign")
+                    old.Add(t.gameObject);
+            if (old.Count == 0)
+                return;
+
+            foreach (GameObject go in old)
+                if (go != null)
+                    Undo.DestroyObjectImmediate(go);
+            EditorSceneManager.MarkSceneDirty(studio.scene);
+            Debug.Log("Recording Studio: removed the text signs. Press Cmd+S (Ctrl+S) to save the scene.");
+        };
+    }
+
     [MenuItem("Tools/Recording Studio/Remove Studio")]
     public static void Remove()
     {
