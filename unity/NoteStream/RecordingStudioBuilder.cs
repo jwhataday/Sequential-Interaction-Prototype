@@ -637,13 +637,16 @@ public static class RecordingStudioBuilder
     static Material Glass() => Mat("Glass", new Color(0.7f, 0.85f, 0.9f, 0.1f), 0.95f, 0f, null, true);
     static Material LampWarm() => Mat("Lamp Warm", new Color(0.9f, 0.75f, 0.5f), 0.5f, 0f, new Color(2f, 1.5f, 0.9f));
 
-    static T[] FindAll<T>() where T : Object
+    /// <summary>Active objects of a type in the open scene(s). Uses an API that isn't deprecated in any Unity version.</summary>
+    static T[] FindAll<T>() where T : Component
     {
-#if UNITY_2023_1_OR_NEWER
-        return Object.FindObjectsByType<T>(FindObjectsSortMode.None);
-#else
-        return Object.FindObjectsOfType<T>();
-#endif
+        List<T> found = new List<T>();
+        foreach (T c in Resources.FindObjectsOfTypeAll<T>())
+        {
+            if (c != null && !EditorUtility.IsPersistent(c) && c.gameObject.scene.IsValid() && c.gameObject.activeInHierarchy)
+                found.Add(c);
+        }
+        return found.ToArray();
     }
 
     static void FindLitShader()
