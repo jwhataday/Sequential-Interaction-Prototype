@@ -325,11 +325,16 @@ public class NoteSpawner : MonoBehaviour
     public NoteMover HoveredNote => hoveredNote;
     public int WrongClickCount { get; private set; }
 
-    /// <summary>The note that must be clicked next (oldest, or nearest to the player), or null.</summary>
+    /// <summary>
+    /// The note that must be clicked next (oldest, or nearest to the camera), or null.
+    /// Only notes you can see on screen count, so a note that slipped past or off-screen never blocks the rest.
+    /// </summary>
     public NoteMover NextNote
     {
         get
         {
+            Camera cam = GetClickCamera();
+            Transform eye = cam != null ? cam.transform : player;
             NoteMover best = null;
             float bestDistance = float.MaxValue;
             for (int i = 0; i < active.Count; i++)
@@ -337,9 +342,12 @@ public class NoteSpawner : MonoBehaviour
                 NoteMover n = active[i];
                 if (n == null || n.IsHit)
                     continue;
-                if (noteOrder == NoteOrder.SpawnOrder || player == null)
+                Vector3 p = n.transform.position;
+                if (cam != null && !IsOnScreen(cam, p))
+                    continue;
+                if (noteOrder == NoteOrder.SpawnOrder || eye == null)
                     return n; // active is kept in spawn order
-                float d = (n.transform.position - player.position).sqrMagnitude;
+                float d = (p - eye.position).sqrMagnitude;
                 if (d < bestDistance)
                 {
                     bestDistance = d;
@@ -348,6 +356,12 @@ public class NoteSpawner : MonoBehaviour
             }
             return best;
         }
+    }
+
+    static bool IsOnScreen(Camera cam, Vector3 worldPoint)
+    {
+        Vector3 v = cam.WorldToViewportPoint(worldPoint);
+        return v.z > cam.nearClipPlane && v.x > -0.05f && v.x < 1.05f && v.y > -0.05f && v.y < 1.05f;
     }
 
     readonly List<NoteMover> active = new List<NoteMover>();
@@ -435,6 +449,7 @@ public class NoteSpawner : MonoBehaviour
         playerAimOffset = viewer.position - player.position; // aim at the camera (the singer's eyes)
         spreadAngle = Mathf.Min(spreadAngle, 10f);           // stay inside the window
         spawnRadius = Mathf.Min(spawnRadius, 0.35f);
+        noteOrder = NoteOrder.NearestToPlayer; // "the order they come at you": the closest note is next, even if it overtook another
         maxTravelDistance = 0f;
         if (noteLifetime > 0f && noteLifetime < 8f)
             noteLifetime = 8f;

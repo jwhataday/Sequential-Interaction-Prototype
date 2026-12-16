@@ -29,7 +29,7 @@ public class NoteMover : MonoBehaviour
     Vector3 velocity, startPosition, fullScale, hitStartScale;
     Quaternion baseRotation;
     float age, hitTimer, spinAngle;
-    bool checkPastPlayer, cached;
+    bool checkPastPlayer, startedInFrontOfCamera, cached;
     Collider[] colliders;
     readonly List<Tint> tints = new List<Tint>();
     MaterialPropertyBlock block;
@@ -86,6 +86,8 @@ public class NoteMover : MonoBehaviour
 
         Transform target = owner.player;
         checkPastPlayer = target != null && Vector3.Dot(target.position - position, velocity) > 0f;
+        Transform eye = owner.GetViewer();
+        startedInFrontOfCamera = eye != null && Vector3.Dot(position - eye.position, eye.forward) > 0f;
 
         SetCollidersEnabled(true);
         SetAlpha(1f);
@@ -190,6 +192,14 @@ public class NoteMover : MonoBehaviour
         if (checkPastPlayer && Owner.despawnWhenPastPlayer && Owner.player != null &&
             Vector3.Dot(Owner.player.position - transform.position, velocity.normalized) < -Owner.pastPlayerDistance)
             return true;
+
+        // A note that started in front of the camera and is now behind it has gone past the singer.
+        if (startedInFrontOfCamera && Owner.despawnWhenPastPlayer)
+        {
+            Transform viewer = Owner.GetViewer();
+            if (viewer != null && Vector3.Dot(transform.position - viewer.position, viewer.forward) < -0.2f)
+                return true;
+        }
 
         return false;
     }
