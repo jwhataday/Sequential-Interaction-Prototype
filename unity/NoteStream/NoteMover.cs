@@ -42,6 +42,10 @@ public class NoteMover : MonoBehaviour
     bool glowBehindVolume; // 3D models need the glow pushed back behind them
     float hoverAmount;     // 0 = not hovered, 1 = fully hovered (fades between)
 
+    // Per-note color from the spawner's Note Colors settings.
+    bool hasNoteColor;
+    Color noteColor = Color.white;
+
     // Wrong-click shake: a side-to-side offset added on top of the note's movement.
     Vector3 shakeOffset;
     float shakeTimer, shakeDuration, shakeAmount;
@@ -50,9 +54,11 @@ public class NoteMover : MonoBehaviour
     static Material defaultGlowMaterial;
     static bool triedDefaultGlowMaterial;
 
-    internal void Launch(NoteSpawner owner, Vector3 position, Vector3 newVelocity, Vector3 scale)
+    internal void Launch(NoteSpawner owner, Vector3 position, Vector3 newVelocity, Vector3 scale, bool tinted, Color tint)
     {
         Owner = owner;
+        hasNoteColor = tinted;
+        noteColor = tint;
         CacheComponents();
         IsHovered = false;
         hoverAmount = 0f;
@@ -293,6 +299,11 @@ public class NoteMover : MonoBehaviour
 
         float pulse = 1f - Owner.glowPulseAmount * 0.5f * (1f - Mathf.Cos(Time.time * Owner.glowPulseSpeed * 2f * Mathf.PI));
         Color c = Owner.glowColor;
+        if (Owner.glowMatchesNoteColor && hasNoteColor)
+        {
+            Color bright = Color.Lerp(noteColor, Color.white, 0.25f);
+            c = new Color(bright.r, bright.g, bright.b, Owner.glowColor.a);
+        }
         c.a *= alpha * pulse;
         glowRenderer.color = c;
 
@@ -395,7 +406,9 @@ public class NoteMover : MonoBehaviour
         for (int i = 0; i < tints.Count; i++)
         {
             Tint tint = tints[i];
-            Color c = tint.baseColor;
+            Color c = hasNoteColor
+                ? new Color(noteColor.r, noteColor.g, noteColor.b, tint.baseColor.a * noteColor.a)
+                : tint.baseColor;
             c.a *= alpha;
 
             if (tint.sprite != null)
@@ -404,7 +417,7 @@ public class NoteMover : MonoBehaviour
             }
             else if (tint.renderer != null)
             {
-                if (alpha >= 1f)
+                if (alpha >= 1f && !hasNoteColor)
                 {
                     tint.renderer.SetPropertyBlock(null); // back to the plain material
                 }

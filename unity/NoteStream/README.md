@@ -6,6 +6,7 @@ success sound and animates it out (by default it grows 50% and disappears in 0.3
 | File | What it does |
 | --- | --- |
 | `NoteSpawner.cs` | The one you add to your scene. Holds every setting, spawns notes, handles clicks and sound. |
+| `RecordingStudioBuilder.cs` | Editor tool: *Tools > Recording Studio > Build Studio Around Main Camera* builds a vocal booth around the camera and a studio control room behind the window. |
 | `NoteMover.cs` | Added to each note automatically. Moves it, despawns it when missed, plays the hit animation. |
 
 Works in Unity 2021.3 or newer, in the Built-in, URP and HDRP render pipelines, with either the
@@ -54,6 +55,11 @@ If clicks don't register, check that the scene has a camera tagged **MainCamera*
   points in a disc around the origin).
 - **Notes Per Second** and **Frequency Jitter** (0 = metronome-even, 1 = irregular).
 - **Play On Start**, **Start Delay**.
+
+**Note Colors**
+- **Color Mode**: *Prefab Color*, *Cycle Through Palette* (default), *Random From Palette*, *Random Rainbow*.
+- **Note Palette**, **Rainbow Saturation / Brightness**, **Glow Matches Note Color**.
+- The color multiplies the note's own color, so use a white or light grey note for clean colors.
 
 **Notes**
 - **Facing**: *Face Player* (billboard, best for sprites), *Face Move Direction*, *Keep Prefab Rotation*;

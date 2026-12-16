@@ -46,6 +46,14 @@ public class NoteSpawner : MonoBehaviour
         NearestToPlayer
     }
 
+    public enum ColorMode
+    {
+        PrefabColor,
+        CycleThroughPalette,
+        RandomFromPalette,
+        RandomRainbow
+    }
+
     public enum ClickMode
     {
         [Tooltip("Click where the mouse (or finger) is on screen.")]
@@ -112,6 +120,32 @@ public class NoteSpawner : MonoBehaviour
     [Min(0f)] public float startDelay = 0f;
 
     // ------------------------------------------------------------------ Notes
+    [Header("Note Colors")]
+    [Tooltip("Prefab Color: keep the note's own color. Cycle: each note takes the next palette color. " +
+             "Random From Palette: a random palette color (never the same twice in a row). Random Rainbow: any hue.")]
+    public ColorMode colorMode = ColorMode.CycleThroughPalette;
+
+    [Tooltip("Colors used by Cycle and Random From Palette. Works best with a white or light grey note, because the color multiplies the note's own color.")]
+    public Color[] notePalette =
+    {
+        new Color(1f, 0.25f, 0.25f),   // red
+        new Color(1f, 0.6f, 0.15f),    // orange
+        new Color(1f, 0.9f, 0.2f),     // yellow
+        new Color(0.3f, 0.95f, 0.35f), // green
+        new Color(0.2f, 0.85f, 1f),    // cyan
+        new Color(0.3f, 0.45f, 1f),    // blue
+        new Color(0.7f, 0.35f, 1f),    // purple
+        new Color(1f, 0.4f, 0.8f),     // pink
+    };
+
+    [Tooltip("Random Rainbow only.")]
+    [Range(0f, 1f)] public float rainbowSaturation = 0.75f;
+    [Tooltip("Random Rainbow only.")]
+    [Range(0f, 1f)] public float rainbowBrightness = 1f;
+
+    [Tooltip("The hover glow takes each note's color instead of Glow Color (Glow Color's alpha still sets the strength).")]
+    public bool glowMatchesNoteColor = true;
+
     [Header("Notes")]
     public Facing facing = Facing.FacePlayer;
 
@@ -318,6 +352,7 @@ public class NoteSpawner : MonoBehaviour
     Vector3 prefabScale = Vector3.one;
     float spawnTimer;
     bool warnedMissingPrefab;
+    int paletteIndex, lastPaletteIndex = -1;
 
     Transform Origin => origin != null ? origin : transform;
 
@@ -422,7 +457,8 @@ public class NoteSpawner : MonoBehaviour
         float scale = Mathf.Max(0.01f, noteScale + Random.Range(-scaleVariation, scaleVariation));
 
         NoteMover note = GetNoteInstance();
-        note.Launch(this, position, dir * noteSpeed, prefabScale * scale);
+        bool tinted = TryGetNextNoteColor(out Color color);
+        note.Launch(this, position, dir * noteSpeed, prefabScale * scale, tinted, color);
         active.Add(note);
 
         onNoteSpawned.Invoke();
@@ -606,6 +642,38 @@ public class NoteSpawner : MonoBehaviour
         float r = Mathf.Sqrt(1f - z * z);
         Vector3 local = new Vector3(r * Mathf.Cos(phi), r * Mathf.Sin(phi), z);
         return Quaternion.LookRotation(axis) * local;
+    }
+
+    bool TryGetNextNoteColor(out Color color)
+    {
+        color = Color.white;
+        int count = notePalette != null ? notePalette.Length : 0;
+        switch (colorMode)
+        {
+            case ColorMode.CycleThroughPalette:
+                if (count == 0)
+                    return false;
+                paletteIndex %= count;
+                color = notePalette[paletteIndex++];
+                return true;
+
+            case ColorMode.RandomFromPalette:
+                if (count == 0)
+                    return false;
+                int i = Random.Range(0, count);
+                if (count > 1 && i == lastPaletteIndex)
+                    i = (i + Random.Range(1, count)) % count; // never the same color twice in a row
+                lastPaletteIndex = i;
+                color = notePalette[i];
+                return true;
+
+            case ColorMode.RandomRainbow:
+                color = Color.HSVToRGB(Random.value, rainbowSaturation, rainbowBrightness);
+                return true;
+
+            default:
+                return false;
+        }
     }
 
     float NextInterval()
