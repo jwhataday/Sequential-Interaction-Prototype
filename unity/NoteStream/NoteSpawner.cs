@@ -253,6 +253,9 @@ public class NoteSpawner : MonoBehaviour
     [Tooltip("Scale of a hovered note (1 = no change, 1.1 = 10% bigger).")]
     [Min(0.01f)] public float hoverScaleMultiplier = 1f;
 
+    [Tooltip("How much a hovered note lights up toward white (0 = not at all, 1 = fully white).")]
+    [Range(0f, 1f)] public float hoverBrighten = 0.3f;
+
     [Tooltip("Optional. Your own glow image (e.g. a blurred arrow). Empty = a soft round glow.")]
     public Sprite glowSprite;
 

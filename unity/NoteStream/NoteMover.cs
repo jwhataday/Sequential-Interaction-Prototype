@@ -41,6 +41,7 @@ public class NoteMover : MonoBehaviour
     float glowLocalRadius = 0.5f;
     bool glowBehindVolume; // 3D models need the glow pushed back behind them
     float hoverAmount;     // 0 = not hovered, 1 = fully hovered (fades between)
+    float appliedHover;    // hoverAmount the note's color was last updated for
 
     // Per-note color from the spawner's Note Colors settings.
     bool hasNoteColor;
@@ -148,6 +149,8 @@ public class NoteMover : MonoBehaviour
             ? fullScale * Mathf.SmoothStep(0f, 1f, age / scaleIn)
             : fullScale) * hoverScale;
         UpdateGlow(1f);
+        if (!Mathf.Approximately(hoverAmount, appliedHover))
+            SetAlpha(1f); // brighten the note itself while hovered
         ApplyShake(dt);
 
         if (IsMissed())
@@ -301,7 +304,7 @@ public class NoteMover : MonoBehaviour
         Color c = Owner.glowColor;
         if (Owner.glowMatchesNoteColor && hasNoteColor)
         {
-            Color bright = Color.Lerp(noteColor, Color.white, 0.25f);
+            Color bright = Color.Lerp(noteColor, Color.white, 0.45f);
             c = new Color(bright.r, bright.g, bright.b, Owner.glowColor.a);
         }
         c.a *= alpha * pulse;
@@ -367,7 +370,8 @@ public class NoteMover : MonoBehaviour
                 for (int x = 0; x < size; x++)
                 {
                     float r = new Vector2(x - half, y - half).magnitude / half;  // 0 center, 1 edge
-                    float a = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 1f, r));
+                    float fall = Mathf.InverseLerp(0.58f, 1f, r);      // note edge is at about 0.6
+                    float a = (1f - fall) * (1f - fall);               // bright rim, soft outer edge
                     pixels[y * size + x] = new Color32(255, 255, 255, (byte)(a * 255f));
                 }
             }
@@ -403,13 +407,15 @@ public class NoteMover : MonoBehaviour
 
     void SetAlpha(float alpha)
     {
+        appliedHover = hoverAmount;
         for (int i = 0; i < tints.Count; i++)
         {
             Tint tint = tints[i];
             Color c = hasNoteColor
                 ? new Color(noteColor.r, noteColor.g, noteColor.b, tint.baseColor.a * noteColor.a)
                 : tint.baseColor;
-            c.a *= alpha;
+            float lift = hoverAmount * Owner.hoverBrighten;
+            c = new Color(Mathf.Lerp(c.r, 1f, lift), Mathf.Lerp(c.g, 1f, lift), Mathf.Lerp(c.b, 1f, lift), c.a * alpha);
 
             if (tint.sprite != null)
             {
@@ -417,7 +423,7 @@ public class NoteMover : MonoBehaviour
             }
             else if (tint.renderer != null)
             {
-                if (alpha >= 1f && !hasNoteColor)
+                if (alpha >= 1f && !hasNoteColor && hoverAmount <= 0f)
                 {
                     tint.renderer.SetPropertyBlock(null); // back to the plain material
                 }
